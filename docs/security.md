@@ -12,7 +12,7 @@ Scope: the local stack with synthetic data. Nothing here is a compliance claim.
 | Secrets in git | Generated into `.env` (0600, ignored); CI secret scan | Kubernetes Secrets are not encrypted at rest by default |
 | Lateral movement | Default deny NetworkPolicy, non-root, read only root filesystem, no service account token | kind's default network plugin support varies; not verified by a blocked-traffic test |
 | Sniffing | none | No TLS between browser, services, Kafka or databases |
-| Vulnerable dependencies | SBOM, Trivy gate on fixable critical findings, `npm audit` on runtime deps | Dev only npm advisories (Jest's `glob`) are accepted |
+| Vulnerable dependencies | SBOM, Trivy gate on fixable critical findings, `npm audit` on runtime deps | Dev dependency advisories are pinned away with `overrides` in web/package.json |
 
 Unauthenticated by design: health, `/actuator/prometheus` and the API docs. Do not expose those outside a cluster.
 
