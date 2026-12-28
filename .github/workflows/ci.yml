@@ -1,0 +1,75 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: mvn -B verify
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: pip install pytest && pytest scripts
+      - name: API contract is committed and current
+        run: diff <(python3 -m json.tool api/target/openapi.json) docs/api/openapi.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-and-sbom
+          path: |
+            */target/site/jacoco
+            target/classes/META-INF/sbom
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '24', cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 scripts/rx.py init
+      - run: docker compose up -d --build --wait
+      - run: python3 scripts/rx.py smoke
+      - run: python3 scripts/drill.py
+      - if: failure()
+        run: docker compose logs --tail=200
+      - name: Validate Kubernetes manifests
+        run: docker run --rm -v "$PWD/deploy/k8s:/k8s:ro" ghcr.io/yannh/kubeconform:v0.7.0 -strict -summary /k8s
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with: { image-ref: rx-event-platform-api, severity: 'CRITICAL', ignore-unfixed: true, exit-code: '1' }
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with: { image-ref: rx-event-platform-processor, severity: 'CRITICAL', ignore-unfixed: true, exit-code: '1' }
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with: { scan-type: fs, scanners: 'secret,misconfig', severity: 'CRITICAL', exit-code: '1' }
+
+  attest:
+    if: github.ref == 'refs/heads/main'
+    needs: [backend, web, stack]
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: '21', cache: maven }
+      - run: mvn -B package -DskipTests
+      - uses: actions/attest-build-provenance@v4
+        with: { subject-path: '*/target/*.jar' }

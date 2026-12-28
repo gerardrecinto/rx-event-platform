@@ -1,0 +1,73 @@
+# Throwaway single-node data stores for kind. No persistence; use managed services for real.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: postgres, namespace: rx }
+spec:
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres, tier: data } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports: [{ containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, value: rx }
+            - { name: POSTGRES_USER, value: rx }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: rx-secrets, key: DB_PASSWORD } } }
+          readinessProbe: { tcpSocket: { port: 5432 }, periodSeconds: 5 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres, namespace: rx }
+spec: { selector: { app: postgres }, ports: [{ port: 5432 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: kafka, namespace: rx }
+spec:
+  selector: { matchLabels: { app: kafka } }
+  template:
+    metadata: { labels: { app: kafka, tier: data } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: kafka
+          image: apache/kafka:3.9.1
+          ports: [{ containerPort: 19092 }]
+          env:
+            - { name: KAFKA_NODE_ID, value: "1" }
+            - { name: KAFKA_PROCESS_ROLES, value: "broker,controller" }
+            - { name: KAFKA_LISTENERS, value: "PLAINTEXT://:19092,CONTROLLER://:9093" }
+            - { name: KAFKA_ADVERTISED_LISTENERS, value: "PLAINTEXT://kafka:19092" }
+            - { name: KAFKA_CONTROLLER_LISTENER_NAMES, value: "CONTROLLER" }
+            - { name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT" }
+            - { name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@localhost:9093" }
+            - { name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1" }
+          readinessProbe: { tcpSocket: { port: 19092 }, periodSeconds: 5 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: kafka, namespace: rx }
+spec: { selector: { app: kafka }, ports: [{ port: 19092 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mongo, namespace: rx }
+spec:
+  selector: { matchLabels: { app: mongo } }
+  template:
+    metadata: { labels: { app: mongo, tier: data } }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: mongo
+          image: mongo:7
+          ports: [{ containerPort: 27017 }]
+          readinessProbe: { tcpSocket: { port: 27017 }, periodSeconds: 5 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mongo, namespace: rx }
+spec: { selector: { app: mongo }, ports: [{ port: 27017 }] }
