@@ -1,0 +1,26 @@
+:root { --ink: #14212b; --bg: #f7f8f9; --card: #fff; --line: #6b7780; --accent: #0b5cab; --bad: #a11212; --ok: #11663a; --wait: #7a4d00; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+header, main { max-width: 62rem; margin: 0 auto; padding: 0.75rem 1rem; }
+header { border-bottom: 3px solid var(--accent); }
+section { background: var(--card); border: 1px solid #d5dade; border-radius: 6px; padding: 0 1rem 1rem; margin-bottom: 1rem; }
+h1 { font-size: 1.6rem; } h2 { font-size: 1.15rem; }
+a { color: var(--accent); }
+input, select, button { font: inherit; min-height: 2.5rem; padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); }
+input[type=checkbox] { min-height: 0; }
+button { background: var(--accent); border-color: var(--accent); color: #fff; cursor: pointer; }
+button:disabled { background: #4d5961; border-color: #4d5961; cursor: default; }
+:focus-visible { outline: 3px solid #b45309; outline-offset: 2px; }
+.filters { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+.filters label, .filters div { display: flex; flex-direction: column; }
+.filters div { align-self: flex-start; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+caption { text-align: left; padding: 0.5rem 0; }
+th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #d5dade; white-space: nowrap; }
+nav { display: flex; gap: 1rem; align-items: center; margin-top: 0.75rem; }
+.bars { list-style: none; padding: 0; }
+.bars li { margin-bottom: 0.4rem; }
+.bar { display: block; height: 0.5rem; border-radius: 2px; }
+.bar.APPROVED { background: var(--ok); } .bar.REJECTED { background: var(--bad); } .bar.PENDING { background: var(--wait); }
+.tag { font-weight: 600; } .tag.APPROVED { color: var(--ok); } .tag.REJECTED, .error { color: var(--bad); } .tag.PENDING { color: var(--wait); }
