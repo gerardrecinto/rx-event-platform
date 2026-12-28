@@ -1,0 +1,32 @@
+server:
+  port: 8080
+  shutdown: graceful
+spring:
+  application.name: rx-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/rx}
+    username: ${DB_USER:rx}
+    password: ${DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+  mvc.problemdetails.enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 5000
+    consumer:
+      auto-offset-reset: earliest
+  lifecycle.timeout-per-shutdown-phase: 20s
+rx:
+  jwt.secret: ${RX_JWT_SECRET}
+management:
+  endpoints.web.exposure.include: health,prometheus
+  endpoint.health.probes.enabled: true
+  metrics:
+    distribution.percentiles-histogram.http.server.requests: true
+    tags.application: ${spring.application.name}
+logging.structured.format.console: ecs
