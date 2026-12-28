@@ -1,0 +1,83 @@
+x-health: &health { interval: 5s, timeout: 5s, retries: 30 }
+x-app-env: &app-env
+  RX_JWT_SECRET: ${RX_JWT_SECRET:?run python3 scripts/rx.py init first}
+  KAFKA_BOOTSTRAP: kafka:19092
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: rx
+      POSTGRES_USER: rx
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run python3 scripts/rx.py init first}
+    healthcheck: { test: [CMD, pg_isready, -h, 127.0.0.1, -U, rx], <<: *health }
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:19092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    healthcheck: { test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, "localhost:19092", --list], <<: *health }
+
+  mongo:
+    image: mongo:7
+    healthcheck: { test: [CMD, mongosh, --quiet, --eval, "db.runCommand('ping')"], <<: *health }
+
+  api:
+    build: { context: ., args: { MODULE: api } }
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/rx
+      DB_PASSWORD: ${DB_PASSWORD}
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck: { test: [CMD, wget, -qO-, "http://localhost:8080/actuator/health/readiness"], <<: *health }
+
+  processor:
+    build: { context: ., args: { MODULE: processor } }
+    environment:
+      <<: *app-env
+      MONGO_URI: mongodb://mongo:27017/rx
+    depends_on:
+      mongo: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck: { test: [CMD, wget, -qO-, "http://localhost:8081/actuator/health/readiness"], <<: *health }
+
+  web:
+    build: ./web
+    ports: ["127.0.0.1:${WEB_PORT:-8095}:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+      processor: { condition: service_healthy }
+
+  # docker compose --profile observability up -d
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.5.0
+    volumes: ["./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+
+  postgres-exporter:
+    profiles: [observability]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_URI: postgres:5432/rx?sslmode=disable
+      DATA_SOURCE_USER: rx
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
